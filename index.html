@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Ireland Severance Calculator (US-style + Ireland statutory + tax estimator)</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; max-width: 1180px; }
+    h1 { margin: 0 0 6px; }
+    .muted { color: #555; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; margin-top: 14px; }
+    label { display: block; font-size: 12px; color: #333; margin-bottom: 6px; }
+    input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 10px; }
+    .card { border: 1px solid #e7e7e7; border-radius: 14px; padding: 16px; margin-top: 16px; }
+    .row { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px dashed #eee; }
+    .row:last-child { border-bottom: none; }
+    .k { color: #222; }
+    .v { font-variant-numeric: tabular-nums; text-align: right; }
+    .total { font-weight: 800; font-size: 16px; }
+    .subttl { font-weight: 750; margin: 0 0 8px; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #f2f2f2; font-size: 12px; margin-left: 6px; }
+    .warn { background: #fff7e6; border: 1px solid #ffe2a8; padding: 10px; border-radius: 12px; margin-top: 10px; }
+    .small { font-size: 12px; color: #555; line-height: 1.35; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 920px) { .grid, .two { grid-template-columns: 1fr; } }
+    a { color: inherit; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+  </style>
+</head>
+
+<body>
+  <h1>Ireland Severance Calculator <span class="pill">US-style + Ireland</span></h1>
+  <div class="muted">
+    Assumes an enhanced package of <b>4 months base + 2 weeks per year of service</b>, plus Ireland statutory redundancy/notice/leave.
+  </div>
+  <div class="warn small">
+    Not legal/tax advice. This is a planning tool. Verify all caps/exemptions and your agreement wording.
+    This tool treats some Ireland-specific values (e.g. statutory weekly pay cap) as <b>user inputs</b>.
+  </div>
+
+  <div class="card">
+    <div class="subttl">Core inputs</div>
+    <div class="grid">
+      <div>
+        <label>Gross annual base salary (€)</label>
+        <input id="annualSalary" type="number" min="0" step="100" value="90000" />
+      </div>
+      <div>
+        <label>Years of service (YoS)</label>
+        <input id="yos" type="number" min="0" step="0.01" value="3.2" />
+      </div>
+
+      <div>
+        <label>Working days per week (for daily rate)</label>
+        <input id="workDaysPerWeek" type="number" min="1" max="7" step="1" value="5" />
+      </div>
+      <div>
+        <label>Unused annual leave days to be paid out</label>
+        <input id="unusedLeaveDays" type="number" min="0" step="0.5" value="10" />
+      </div>
+
+      <div>
+        <label>Other final adjustments (€) <span class="pill">optional</span><div class="small">Public holiday pay, misc payroll adjustments, etc.</div></label>
+        <input id="otherAdjustments" type="number" step="10" value="0" />
+      </div>
+      <div>
+        <label>Currency</label>
+        <select id="currency">
+          <option value="EUR" selected>EUR (€)</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="subttl">Ireland statutory components</div>
+    <div class="grid">
+      <div>
+        <label>Include Ireland statutory redundancy?</label>
+        <select id="includeStatutory">
+          <option value="yes" selected>Yes</option>
+          <option value="no">No</option>
+        </select>
+      </div>
+      <div>
+        <label>Statutory redundancy weekly pay cap (€) <span class="pill">verify</span></label>
+        <input id="weeklyCap" type="number" min="0" step="10" value="600" />
+      </div>
+
+      <div>
+        <label>Include minimum notice pay?</label>
+        <select id="includeNotice">
+          <option value="yes" selected>Yes (PILON / paid notice)</option>
+          <option value="no">No</option>
+        </select>
+      </div>
+      <div>
+        <label>Notice weeks owed (override)</label>
+        <input id="noticeWeeks" type="number" min="0" step="1" value="4" />
+      </div>
+    </div>
+    <div class="small" style="margin-top: 10px;">
+      Note: notice pay is modeled as cash. Whether you’re “employed” during notice/garden leave impacts benefits/visa timing but is outside this calculator.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="subttl">Enhanced severance assumptions (US-style)</div>
+    <div class="grid">
+      <div>
+        <label>Enhanced base months</label>
+        <input id="enhBaseMonths" type="number" min="0" step="0.5" value="4" />
+      </div>
+      <div>
+        <label>Enhanced weeks per year of service</label>
+        <input id="enhWeeksPerYear" type="number" min="0" step="0.5" value="2" />
+      </div>
+
+      <div>
+        <label>Enhanced includes statutory redundancy?</label>
+        <select id="enhancedIncludesStatutory">
+          <option value="unknown" selected>Unknown (show both ways)</option>
+          <option value="yes">Yes (don’t add statutory on top)</option>
+          <option value="no">No (add statutory on top)</option>
+        </select>
+      </div>
+      <div>
+        <label>How to apply YoS for enhanced “weeks per year”?</label>
+        <select id="enhancedYosMode">
+          <option value="both" selected>Show both: completed years and pro‑rata</option>
+          <option value="completed">Completed years only</option>
+          <option value="prorata">Pro‑rata YoS (include fractions)</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="subttl">Ireland tax estimator (optional; input your assumed exemptions)</div>
+    <div class="warn small">
+      This module does <b>not</b> compute PAYE/USC/PRSI. It only estimates how much of a termination payment might be
+      <b>tax-free vs taxable</b> based on <b>your entered exemption figures</b>. Verify with Revenue guidance / a tax advisor.
+    </div>
+    <div class="grid">
+      <div>
+        <label>Exemption: base amount (€)</label>
+        <input id="taxExBase" type="number" step="50" value="0" />
+      </div>
+      <div>
+        <label>Exemption: per-year-of-service amount (€ per completed year)</label>
+        <input id="taxExPerYear" type="number" step="10" value="0" />
+      </div>
+
+      <div>
+        <label>Exemption: age-based additional amount (€) <span class="pill">optional</span></label>
+        <input id="taxExAgeAmt" type="number" step="50" value="0" />
+      </div>
+      <div>
+        <label>Remaining lifetime cap / relief available (€) <span class="pill">optional</span></label>
+        <input id="taxExLifetimeRemaining" type="number" step="50" value="0" />
+      </div>
+
+      <div>
+        <label>Apply tax exemption to which amounts?</label>
+        <select id="taxApplyTo">
+          <option value="exgratia" selected>Ex‑gratia only (recommended)</option>
+          <option value="all">Statutory + ex‑gratia (if you believe applicable)</option>
+        </select>
+      </div>
+      <div>
+        <label>Show tax estimator section?</label>
+        <select id="showTax">
+          <option value="yes" selected>Yes</option>
+          <option value="no">No</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="subttl">Results (gross cash equivalents)</div>
+    <div id="out"></div>
+    <div class="small" style="margin-top: 10px;">
+      Shareable link (inputs stored in URL hash): <a id="shareLink" href="#"></a>
+    </div>
+  </div>
+
+<script>
+  // -------- formatting ----------
+  function fmt(n) {
+    return new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })
+      .format(isFinite(n) ? n : 0);
+  }
+  function clamp0(n) { return Math.max(0, isFinite(n) ? n : 0); }
+
+  // -------- Ireland notice suggestion ----------
+  function minNoticeWeeksIreland(completedYears) {
+    // Typical minimum notice bands (informational; user can override):
+    // <2y: 1w; 2-5y: 2w; 5-10y: 4w; 10-15y: 6w; 15y+: 8w
+    if (completedYears < 2) return 1;
+    if (completedYears < 5) return 2;
+    if (completedYears < 10) return 4;
+    if (completedYears < 15) return 6;
+    return 8;
+  }
+
+  // -------- hash (shareable links) ----------
+  function parseHash() {
+    const h = (location.hash || '').replace(/^#/, '');
+    if (!h) return {};
+    const out = {};
+    for (const part of h.split('&')) {
+      const [k, v] = part.split('=');
+      if (!k) continue;
+      out[decodeURIComponent(k)] = decodeURIComponent(v ?? '');
+    }
+    return out;
+  }
+  function writeHash(state) {
+    const parts = [];
+    for (const [k, v] of Object.entries(state)) {
+      if (v === undefined || v === null || v === '') continue;
+      parts.push(`${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`);
+    }
+    const newHash = '#' + parts.join('&');
+    if (location.hash !== newHash) history.replaceState(null, '', newHash);
+  }
+  function loadFromHash() {
+    const h = parseHash();
+    const set = (id, key) => { if (h[key] !== undefined) document.getElementById(id).value = h[key]; };
+
+    set('annualSalary','salary');
+    set('yos','yos');
+    set('workDaysPerWeek','days');
+    set('unusedLeaveDays','leave');
+    set('otherAdjustments','adj');
+
+    set('includeStatutory','stat');
+    set('weeklyCap','cap');
+    set('includeNotice','notice');
+    set('noticeWeeks','notice_w');
+
+    set('enhBaseMonths','enh_m');
+    set('enhWeeksPerYear','enh_wpy');
+    set('enhancedIncludesStatutory','enh_incl_stat');
+    set('enhancedYosMode','enh_yos_mode');
+
+    set('showTax','tax_show');
+    set('taxExBase','tax_base');
+    set('taxExPerYear','tax_py');
+    set('taxExAgeAmt','tax_age');
+    set('taxExLifetimeRemaining','tax_life');
+    set('taxApplyTo','tax_apply');
+  }
+  function currentStateForHash() {
+    return {
+      salary: document.getElementById('annualSalary').value,
+      yos: document.getElementById('yos').value,
+      days: document.getElementById('workDaysPerWeek').value,
+      leave: document.getElementById('unusedLeaveDays').value,
+      adj: document.getElementById('otherAdjustments').value,
+
+      stat: document.getElementById('includeStatutory').value,
+      cap: document.getElementById('weeklyCap').value,
+      notice: document.getElementById('includeNotice').value,
+      notice_w: document.getElementById('noticeWeeks').value,
+
+      enh_m: document.getElementById('enhBaseMonths').value,
+      enh_wpy: document.getElementById('enhWeeksPerYear').value,
+      enh_incl_stat: document.getElementById('enhancedIncludesStatutory').value,
+      enh_yos_mode: document.getElementById('enhancedYosMode').value,
+
+      tax_show: document.getElementById('showTax').value,
+      tax_base: document.getElementById('taxExBase').value,
+      tax_py: document.getElementById('taxExPerYear').value,
+      tax_age: document.getElementById('taxExAgeAmt').value,
+      tax_life: document.getElementById('taxExLifetimeRemaining').value,
+      tax_apply: document.getElementById('taxApplyTo').value,
+    };
+  }
+
+  // -------- core compute ----------
+  function computeScenario({ annualSalary, yos, yosForEnhanced, enhancedBaseMonths, enhancedWeeksPerYear,
+                             includeStatutory, weeklyCap, includeNotice, noticeWeeks, unusedLeaveDays,
+                             workDaysPerWeek, otherAdjustments, enhancedIncludesStatutoryMode }) {
+    const completedYears = Math.floor(Math.max(0, yos));
+
+    const monthlyRate = annualSalary / 12;
+    const weeklyRate = annualSalary / 52;
+    const dailyRate = weeklyRate / Math.max(1, workDaysPerWeek);
+
+    // Enhanced severance (US-style)
+    const enhancedBase = enhancedBaseMonths * monthlyRate;
+    const enhancedService = (enhancedWeeksPerYear * yosForEnhanced) * weeklyRate;
+    const enhancedTotal = enhancedBase + enhancedService;
+
+    // Ireland statutory redundancy
+    const weeklyRateCapped = Math.min(weeklyRate, weeklyCap);
+    const statutoryWeeks = (2 * completedYears) + (completedYears > 0 ? 1 : 0);
+    const statutoryRedundancy = statutoryWeeks * weeklyRateCapped;
+    const statutoryComponent = includeStatutory ? statutoryRedundancy : 0;
+
+    // Notice pay
+    const noticePay = includeNotice ? (noticeWeeks * weeklyRate) : 0;
+
+    // Leave + adjustments
+    const leavePay = unusedLeaveDays * dailyRate;
+    const misc = otherAdjustments;
+
+    // Totals depending on whether enhanced includes statutory
+    // (If "yes": do not add statutory on top)
+    // (If "no": add statutory on top)
+    // (If "unknown": caller should compute both totals)
+    let total;
+    if (enhancedIncludesStatutoryMode === 'yes') {
+      total = enhancedTotal + noticePay + leavePay + misc;
+    } else if (enhancedIncludesStatutoryMode === 'no') {
+      total = enhancedTotal + statutoryComponent + noticePay + leavePay + misc;
+    } else {
+      total = NaN;
+    }
+
+    // Define ex-gratia as "enhancedTotal minus statutory if you consider enhanced inclusive"
+    // For tax-estimator purposes, we'll compute an ex-gratia proxy both ways:
+    // - If enhanced excludes statutory: exGratia = enhancedTotal
+    // - If enhanced includes statutory and statutory included toggle is on: exGratia = max(0, enhancedTotal - statutoryComponent)
+    const exGratiaIfExcludes = enhancedTotal;
+    const exGratiaIfIncludes = Math.max(0, enhancedTotal - statutoryComponent);
+
+    return {
+      completedYears,
+      monthlyRate, weeklyRate, dailyRate,
+
+      enhancedBase, enhancedService, enhancedTotal,
+
+      statutoryWeeks, weeklyRateCapped, statutoryRedundancy, statutoryComponent,
+
+      noticePay, leavePay, misc,
+      total,
+
+      exGratiaIfExcludes,
+      exGratiaIfIncludes,
+    };
+  }
+
+  function computeTaxEstimates({ completedYears, statutoryComponent, exGratia, taxExBase, taxExPerYear, taxExAgeAmt, taxExLifetimeRemaining, taxApplyTo }) {
+    // User-entered exemption model:
+    // exemption = base + perYear*completedYears + ageAmt, then limited by lifetime remaining if provided (>0)
+    const rawExemption = clamp0(taxExBase) + clamp0(taxExPerYear) * clamp0(completedYears) + clamp0(taxExAgeAmt);
+
+    let exemption = rawExemption;
+    const life = clamp0(taxExLifetimeRemaining);
+    if (life > 0) exemption = Math.min(exemption, life);
+
+    const taxableBase = (taxApplyTo === 'all')
+      ? clamp0(statutoryComponent) + clamp0(exGratia)
+      : clamp0(exGratia);
+
+    const taxFree = Math.min(exemption, taxableBase);
+    const taxable = Math.max(0, taxableBase - taxFree);
+
+    return { exemption, taxableBase, taxFree, taxable };
+  }
+
+  function computeAndRender() {
+    // inputs
+    const annualSalary = clamp0(+document.getElementById('annualSalary').value);
+    const yos = clamp0(+document.getElementById('yos').value);
+    const completedYears = Math.floor(yos);
+
+    const workDaysPerWeek = clamp0(+document.getElementById('workDaysPerWeek').value) || 5;
+    const unusedLeaveDays = clamp0(+document.getElementById('unusedLeaveDays').value);
+    const otherAdjustments = +document.getElementById('otherAdjustments').value || 0;
+
+    const includeStatutory = document.getElementById('includeStatutory').value === 'yes';
+    const weeklyCap = clamp0(+document.getElementById('weeklyCap').value);
+
+    const includeNotice = document.getElementById('includeNotice').value === 'yes';
+    const noticeWeeks = clamp0(+document.getElementById('noticeWeeks').value);
+
+    const enhancedBaseMonths = clamp0(+document.getElementById('enhBaseMonths').value);
+    const enhancedWeeksPerYear = clamp0(+document.getElementById('enhWeeksPerYear').value);
+    const enhancedIncludesStatutory = document.getElementById('enhancedIncludesStatutory').value; // unknown|yes|no
+    const enhancedYosMode = document.getElementById('enhancedYosMode').value; // both|completed|prorata
+
+    const showTax = document.getElementById('showTax').value === 'yes';
+    const taxExBase = +document.getElementById('taxExBase').value || 0;
+    const taxExPerYear = +document.getElementById('taxExPerYear').value || 0;
+    const taxExAgeAmt = +document.getElementById('taxExAgeAmt').value || 0;
+    const taxExLifetimeRemaining = +document.getElementById('taxExLifetimeRemaining').value || 0;
+    const taxApplyTo = document.getElementById('taxApplyTo').value; // exgratia|all
+
+    const suggestedNotice = minNoticeWeeksIreland(completedYears);
+
+    // scenarios for YoS
+    const yosCompleted = completedYears;
+    const yosProrata = yos;
+
+    const modesToShow = (enhancedYosMode === 'both')
+      ? [
+          { key: 'completed', title: 'Enhanced uses completed years', yosForEnhanced: yosCompleted },
+          { key: 'prorata', title: 'Enhanced uses pro‑rata YoS', yosForEnhanced: yosProrata },
+        ]
+      : (enhancedYosMode === 'completed')
+        ? [{ key: 'completed', title: 'Enhanced uses completed years', yosForEnhanced: yosCompleted }]
+        : [{ key: 'prorata', title: 'Enhanced uses pro‑rata YoS', yosForEnhanced: yosProrata }];
+
+    function renderScenarioBlock(scn) {
+      const commonArgs = {
+        annualSalary, yos,
+        yosForEnhanced: scn.yosForEnhanced,
+        enhancedBaseMonths, enhancedWeeksPerYear,
+        includeStatutory, weeklyCap,
+        includeNotice, noticeWeeks,
+        unusedLeaveDays, workDaysPerWeek, otherAdjustments,
+      };
+
+      const resIfIncl = computeScenario({ ...commonArgs, enhancedIncludesStatutoryMode: 'yes' });
+      const resIfExcl = computeScenario({ ...commonArgs, enhancedIncludesStatutoryMode: 'no' });
+
+      // Decide what to display as total
+      let totalHtml = '';
+      if (enhancedIncludesStatutory === 'yes') {
+        totalHtml = `<div class="row total"><div class="k">Estimated gross total</div><div class="v">${fmt(resIfIncl.total)}</div></div>`;
+      } else if (enhancedIncludesStatutory === 'no') {
+        totalHtml = `<div class="row total"><div class="k">Estimated gross total</div><div class="v">${fmt(resIfExcl.total)}</div></div>`;
+      } else {
+        totalHtml = `
+          <div class="row total"><div class="k">Gross total (if enhanced <b>includes</b> statutory)</div><div class="v">${fmt(resIfIncl.total)}</div></div>
+          <div class="row total"><div class="k">Gross total (if enhanced <b>excludes</b> statutory)</div><div class="v">${fmt(resIfExcl.total)}</div></div>
+        `;
+      }
+
+      // Tax estimator: show both interpretations if "unknown"
+      let taxHtml = '';
+      if (showTax) {
+        const blocks = [];
+        const addTaxBlock = (label, { statutoryComponent, exGratia, completedYears }) => {
+          const tx = computeTaxEstimates({
+            completedYears,
+            statutoryComponent,
+            exGratia,
+            taxExBase, taxExPerYear, taxExAgeAmt, taxExLifetimeRemaining,
+            taxApplyTo
+          });
+          blocks.push(`
+            <div class="card" style="margin-top:12px;">
+              <div class="subttl">Tax estimator — ${label}</div>
+              <div class="row"><div class="k">Ex‑gratia proxy used</div><div class="v">${fmt(exGratia)}</div></div>
+              <div class="row"><div class="k">Statutory redundancy included (for tax calc)</div><div class="v">${fmt(statutoryComponent)}</div></div>
+              <div class="row"><div class="k">Computed exemption (from your inputs)</div><div class="v">${fmt(tx.exemption)}</div></div>
+              <div class="row"><div class="k">Amount exemption applied to (${taxApplyTo})</div><div class="v">${fmt(tx.taxableBase)}</div></div>
+              <div class="row"><div class="k"><b>Estimated tax‑free portion</b></div><div class="v"><b>${fmt(tx.taxFree)}</b></div></div>
+              <div class="row"><div class="k"><b>Estimated taxable portion</b></div><div class="v"><b>${fmt(tx.taxable)}</b></div></div>
+              <div class="small">This is only a threshold split; it does not compute PAYE/USC/PRSI due.</div>
+            </div>
+          `);
+        };
+
+        if (enhancedIncludesStatutory === 'yes') {
+          addTaxBlock('Assuming enhanced includes statutory', {
+            statutoryComponent: resIfIncl.statutoryComponent,
+            exGratia: resIfIncl.exGratiaIfIncludes,
+            completedYears: resIfIncl.completedYears
+          });
+        } else if (enhancedIncludesStatutory === 'no') {
+          addTaxBlock('Assuming enhanced excludes statutory', {
+            statutoryComponent: resIfExcl.statutoryComponent,
+            exGratia: resIfExcl.exGratiaIfExcludes,
+            completedYears: resIfExcl.completedYears
+          });
+        } else {
+          addTaxBlock('If enhanced includes statutory', {
+            statutoryComponent: resIfIncl.statutoryComponent,
+            exGratia: resIfIncl.exGratiaIfIncludes,
+            completedYears: resIfIncl.completedYears
+          });
+          addTaxBlock('If enhanced excludes statutory', {
+            statutoryComponent: resIfExcl.statutoryComponent,
+            exGratia: resIfExcl.exGratiaIfExcludes,
+            completedYears: resIfExcl.completedYears
+          });
+        }
+
+        taxHtml = blocks.join('');
+      }
+
+      // Use resIfExcl for “line items” display (it has all components; only totals differ by statutory inclusion)
+      const baseRes = resIfExcl;
+
+      return `
+        <div class="card">
+          <div class="subttl">${scn.title}</div>
+
+          <div class="row"><div class="k">Monthly rate</div><div class="v">${fmt(baseRes.monthlyRate)}</div></div>
+          <div class="row"><div class="k">Weekly rate</div><div class="v">${fmt(baseRes.weeklyRate)}</div></div>
+          <div class="row"><div class="k">Completed years (for statutory)</div><div class="v">${baseRes.completedYears}</div></div>
+
+          <div class="row"><div class="k">Enhanced: base (${enhancedBaseMonths} months)</div><div class="v">${fmt(baseRes.enhancedBase)}</div></div>
+          <div class="row"><div class="k">Enhanced: service (${enhancedWeeksPerYear} weeks × YoS used)</div><div class="v">${fmt(baseRes.enhancedService)}</div></div>
+          <div class="row"><div class="k"><b>Enhanced severance total</b></div><div class="v"><b>${fmt(baseRes.enhancedTotal)}</b></div></div>
+
+          <div class="row"><div class="k">Statutory weekly cap used <span class="pill">verify</span></div><div class="v">${fmt(baseRes.weeklyRateCapped)}</div></div>
+          <div class="row"><div class="k">Statutory weeks (2×completed YoS + 1)</div><div class="v">${baseRes.statutoryWeeks}</div></div>
+          <div class="row"><div class="k">Ireland statutory redundancy</div><div class="v">${includeStatutory ? fmt(baseRes.statutoryRedundancy) : 'Not included'}</div></div>
+
+          <div class="row"><div class="k">Ireland minimum notice suggestion (info)</div><div class="v">${suggestedNotice} weeks</div></div>
+          <div class="row"><div class="k">Notice pay (override: ${noticeWeeks} weeks)</div><div class="v">${fmt(baseRes.noticePay)}</div></div>
+
+          <div class="row"><div class="k">Unused leave payout</div><div class="v">${fmt(baseRes.leavePay)}</div></div>
+          <div class="row"><div class="k">Other final adjustments</div><div class="v">${fmt(baseRes.misc)}</div></div>
+
+          ${totalHtml}
+
+          ${taxHtml}
+        </div>
+      `;
+    }
+
+    const scenarioHtml = modesToShow.map(renderScenarioBlock).join('');
+
+    document.getElementById('out').innerHTML = `
+      <div class="small">
+        <div><b>Reminder:</b> enhanced “includes statutory” is often stated explicitly in the separation agreement; if unclear, keep it as “Unknown”.</div>
+      </div>
+      <div class="two" style="margin-top: 12px;">
+        ${scenarioHtml}
+      </div>
+    `;
+
+    // write hash + share link
+    writeHash(currentStateForHash());
+    const shareEl = document.getElementById('shareLink');
+    shareEl.href = location.href;
+    shareEl.textContent = location.href;
+  }
+
+  function bind() {
+    const ids = [
+      'annualSalary','yos','workDaysPerWeek','unusedLeaveDays','otherAdjustments',
+      'includeStatutory','weeklyCap','includeNotice','noticeWeeks',
+      'enhBaseMonths','enhWeeksPerYear','enhancedIncludesStatutory','enhancedYosMode',
+      'showTax','taxExBase','taxExPerYear','taxExAgeAmt','taxExLifetimeRemaining','taxApplyTo'
+    ];
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      el.addEventListener('input', computeAndRender);
+      el.addEventListener('change', computeAndRender);
+    }
+    window.addEventListener('hashchange', () => { loadFromHash(); computeAndRender(); });
+  }
+
+  loadFromHash();
+  bind();
+  computeAndRender();
+</script>
+</body>
+</html>
